@@ -1,0 +1,993 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Receipt Intelligence</title>
+
+<!-- Google Fonts: Syne (display) + DM Sans (body) -->
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;1,9..40,300&display=swap" rel="stylesheet" />
+
+<style>
+/* ── Reset & Variables ─────────────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --ink:       #0d0f14;
+  --surface:   #f5f4f0;
+  --panel:     #ffffff;
+  --border:    #e2e0da;
+  --muted:     #8a8880;
+  --accent:    #2d5be3;
+  --accent2:   #e8410a;
+  --success:   #1a9e5c;
+  --warning:   #d97706;
+  --tag-bg:    #eef2ff;
+  --tag-text:  #2d5be3;
+  --chat-user: #2d5be3;
+  --chat-bot:  #f0f0ec;
+  --sidebar-w: 320px;
+  --radius:    12px;
+  --shadow:    0 2px 16px rgba(0,0,0,0.08);
+}
+
+html, body {
+  height: 100%;
+  font-family: 'DM Sans', system-ui, sans-serif;
+  font-size: 15px;
+  background: var(--surface);
+  color: var(--ink);
+  line-height: 1.55;
+}
+
+/* ── Layout ────────────────────────────────────────────────────────── */
+#app {
+  display: grid;
+  grid-template-columns: var(--sidebar-w) 1fr;
+  grid-template-rows: 56px 1fr;
+  height: 100vh;
+  overflow: hidden;
+}
+
+/* ── Header ────────────────────────────────────────────────────────── */
+header {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 24px;
+  background: var(--ink);
+  color: #fff;
+  z-index: 10;
+}
+header .logo-icon {
+  width: 28px; height: 28px;
+  background: var(--accent);
+  border-radius: 7px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 14px;
+}
+header h1 {
+  font-family: 'Syne', sans-serif;
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  flex: 1;
+}
+#model-badge {
+  font-size: 11px;
+  padding: 3px 10px;
+  border-radius: 20px;
+  background: rgba(255,255,255,0.12);
+  color: rgba(255,255,255,0.75);
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* ── Sidebar ───────────────────────────────────────────────────────── */
+aside {
+  background: var(--panel);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.sidebar-section {
+  border-bottom: 1px solid var(--border);
+  padding: 20px;
+}
+.sidebar-label {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 12px;
+}
+
+/* Upload zone */
+#upload-zone {
+  border: 2px dashed var(--border);
+  border-radius: var(--radius);
+  padding: 28px 16px;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 0.2s, background 0.2s;
+  position: relative;
+}
+#upload-zone:hover, #upload-zone.dragging {
+  border-color: var(--accent);
+  background: var(--tag-bg);
+}
+#upload-zone .up-icon {
+  font-size: 28px;
+  margin-bottom: 8px;
+  display: block;
+}
+#upload-zone p {
+  font-size: 13px;
+  color: var(--muted);
+  margin-bottom: 10px;
+}
+#upload-zone p strong { color: var(--ink); }
+#file-input { display: none; }
+#browse-btn {
+  background: var(--ink);
+  color: #fff;
+  border: none;
+  border-radius: 8px;
+  padding: 8px 18px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: opacity 0.2s;
+}
+#browse-btn:hover { opacity: 0.8; }
+
+/* Preview */
+#preview-wrap {
+  display: none;
+  flex-direction: column;
+  gap: 10px;
+}
+#preview-img {
+  width: 100%; border-radius: 8px;
+  object-fit: contain; max-height: 180px;
+  background: var(--surface);
+}
+#preview-name {
+  font-size: 12px; color: var(--muted);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+#extract-btn {
+  width: 100%;
+  background: var(--accent);
+  color: #fff;
+  border: none;
+  border-radius: 8px;
+  padding: 10px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity 0.2s;
+  display: flex; align-items: center; justify-content: center; gap: 7px;
+}
+#extract-btn:hover { opacity: 0.88; }
+#extract-btn:disabled { opacity: 0.5; cursor: default; }
+
+/* Spinner */
+.spinner {
+  width: 14px; height: 14px;
+  border: 2px solid rgba(255,255,255,0.4);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+  display: none;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* History list */
+#history-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0 8px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.history-item {
+  padding: 10px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background 0.15s;
+  border: 1px solid transparent;
+}
+.history-item:hover { background: var(--surface); }
+.history-item.active {
+  background: var(--tag-bg);
+  border-color: var(--accent);
+}
+.hi-name {
+  font-size: 13px; font-weight: 500;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.hi-meta {
+  font-size: 11px; color: var(--muted); margin-top: 2px;
+}
+.history-empty {
+  font-size: 13px; color: var(--muted);
+  text-align: center; padding: 20px 12px;
+}
+
+/* ── Main content ──────────────────────────────────────────────────── */
+main {
+  display: grid;
+  grid-template-rows: 1fr 1fr;
+  gap: 0;
+  overflow: hidden;
+  background: var(--surface);
+}
+
+/* Top half — extracted data */
+#data-panel {
+  overflow-y: auto;
+  padding: 24px;
+  border-bottom: 1px solid var(--border);
+}
+.panel-header {
+  font-family: 'Syne', sans-serif;
+  font-size: 1.1rem;
+  font-weight: 700;
+  margin-bottom: 18px;
+  display: flex; align-items: center; gap: 10px;
+}
+.panel-header .ph-badge {
+  font-size: 11px; font-family: 'DM Sans', sans-serif;
+  background: var(--success); color: #fff;
+  padding: 2px 8px; border-radius: 20px; font-weight: 600;
+  letter-spacing: 0.03em;
+}
+
+/* Empty state */
+#data-empty {
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  gap: 10px; height: 200px; color: var(--muted);
+}
+#data-empty .big-icon { font-size: 40px; }
+#data-empty p { font-size: 14px; }
+
+/* Extracted fields grid */
+#fields-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  display: none;
+}
+.field-card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+  position: relative;
+  overflow: hidden;
+}
+.field-card::before {
+  content: '';
+  position: absolute;
+  left: 0; top: 0; bottom: 0;
+  width: 3px;
+  background: var(--accent);
+  border-radius: 3px 0 0 3px;
+}
+.field-card.total::before { background: var(--accent2); }
+.field-card.date::before  { background: var(--success); }
+.field-card.vendor::before{ background: var(--warning); }
+.field-label {
+  font-size: 10px; font-weight: 600;
+  text-transform: uppercase; letter-spacing: 0.1em;
+  color: var(--muted); margin-bottom: 5px;
+}
+.field-value {
+  font-size: 15px; font-weight: 500;
+  color: var(--ink); word-break: break-word;
+}
+.field-value.missing { color: var(--muted); font-style: italic; font-size: 13px; }
+
+/* Menu items */
+#menu-section {
+  margin-top: 14px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+  display: none;
+}
+.menu-items-list {
+  display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px;
+}
+.menu-tag {
+  background: var(--tag-bg); color: var(--tag-text);
+  font-size: 12px; font-weight: 500;
+  padding: 4px 10px; border-radius: 20px;
+}
+
+/* Method badge */
+#method-info {
+  margin-top: 12px;
+  font-size: 11px; color: var(--muted);
+  display: none;
+}
+#method-info span {
+  background: #f0f0ec;
+  border-radius: 4px; padding: 2px 7px;
+  font-weight: 500;
+}
+
+/* Raw OCR expandable */
+#raw-ocr-wrap {
+  margin-top: 12px;
+  display: none;
+}
+#raw-ocr-toggle {
+  background: none; border: 1px solid var(--border);
+  border-radius: 6px; padding: 5px 12px;
+  font-family: inherit; font-size: 12px;
+  color: var(--muted); cursor: pointer;
+}
+#raw-ocr-text {
+  margin-top: 8px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px;
+  font-family: monospace;
+  font-size: 11px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  max-height: 140px;
+  overflow-y: auto;
+  color: var(--muted);
+  display: none;
+}
+
+/* ── Chat panel ────────────────────────────────────────────────────── */
+#chat-panel {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--panel);
+}
+#chat-header {
+  padding: 16px 24px 12px;
+  border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; gap: 10px;
+  flex-shrink: 0;
+}
+#chat-header .chat-dot {
+  width: 8px; height: 8px; border-radius: 50%;
+  background: var(--success);
+  box-shadow: 0 0 0 3px rgba(26,158,92,0.2);
+}
+#chat-header h2 {
+  font-family: 'Syne', sans-serif;
+  font-size: 0.95rem; font-weight: 700;
+}
+#chat-header .chat-hint {
+  font-size: 12px; color: var(--muted); margin-left: auto;
+}
+
+#messages {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.msg {
+  display: flex;
+  max-width: 78%;
+  animation: msgIn 0.2s ease;
+}
+@keyframes msgIn { from { opacity:0; transform: translateY(6px); } }
+.msg.user { margin-left: auto; flex-direction: row-reverse; }
+
+.msg-bubble {
+  padding: 10px 14px;
+  border-radius: 14px;
+  font-size: 14px;
+  line-height: 1.5;
+  max-width: 100%;
+  word-break: break-word;
+}
+.msg.user .msg-bubble {
+  background: var(--chat-user);
+  color: #fff;
+  border-bottom-right-radius: 4px;
+}
+.msg.bot .msg-bubble {
+  background: var(--chat-bot);
+  color: var(--ink);
+  border-bottom-left-radius: 4px;
+}
+.msg.bot .msg-bubble strong { color: var(--accent); }
+
+/* Typing indicator */
+.typing-bubble {
+  display: flex; gap: 4px; align-items: center;
+  padding: 12px 16px;
+}
+.typing-bubble span {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: var(--muted);
+  animation: bounce 1.2s infinite;
+}
+.typing-bubble span:nth-child(2) { animation-delay: 0.2s; }
+.typing-bubble span:nth-child(3) { animation-delay: 0.4s; }
+@keyframes bounce {
+  0%, 60%, 100% { transform: translateY(0); }
+  30% { transform: translateY(-5px); }
+}
+
+/* Suggestion pills */
+#suggestions {
+  display: flex; flex-wrap: wrap; gap: 6px;
+  padding: 8px 24px;
+  flex-shrink: 0;
+}
+.sug-pill {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  padding: 5px 13px;
+  font-family: inherit;
+  font-size: 12px;
+  color: var(--ink);
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+.sug-pill:hover {
+  background: var(--tag-bg);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* Chat input */
+#chat-form {
+  display: flex;
+  gap: 8px;
+  padding: 12px 24px 16px;
+  flex-shrink: 0;
+  border-top: 1px solid var(--border);
+}
+#chat-input {
+  flex: 1;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 14px;
+  font-family: inherit;
+  font-size: 14px;
+  color: var(--ink);
+  outline: none;
+  transition: border-color 0.2s;
+}
+#chat-input:focus { border-color: var(--accent); }
+#chat-input::placeholder { color: var(--muted); }
+#send-btn {
+  background: var(--accent);
+  color: #fff;
+  border: none;
+  border-radius: 10px;
+  padding: 10px 16px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity 0.2s;
+}
+#send-btn:hover { opacity: 0.85; }
+#send-btn:disabled { opacity: 0.5; cursor: default; }
+
+/* Toast notification */
+#toast {
+  position: fixed;
+  bottom: 24px; right: 24px;
+  background: var(--ink);
+  color: #fff;
+  padding: 11px 18px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 500;
+  box-shadow: var(--shadow);
+  opacity: 0;
+  transform: translateY(8px);
+  transition: opacity 0.2s, transform 0.2s;
+  pointer-events: none;
+  z-index: 999;
+}
+#toast.show { opacity: 1; transform: none; }
+#toast.error { background: #c0392b; }
+#toast.success { background: var(--success); }
+
+/* Scrollbar styling */
+::-webkit-scrollbar { width: 5px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+</style>
+</head>
+
+<body>
+<div id="app">
+
+  <!-- ── Header ─────────────────────────────────────────────────────────── -->
+  <header>
+    <div class="logo-icon">🧾</div>
+    <h1>Receipt Intelligence</h1>
+    <div id="model-badge">PaddleOCR + Regex</div>
+  </header>
+
+  <!-- ── Sidebar ────────────────────────────────────────────────────────── -->
+  <aside>
+
+    <!-- Upload section -->
+    <div class="sidebar-section">
+      <div class="sidebar-label">Upload Receipt</div>
+
+      <div id="upload-zone">
+        <span class="up-icon">📤</span>
+        <p><strong>Drop image here</strong></p>
+        <p>JPG, PNG, BMP, TIFF supported</p>
+        <input type="file" id="file-input" accept="image/*" />
+        <button id="browse-btn" onclick="document.getElementById('file-input').click()">
+          Browse Files
+        </button>
+      </div>
+
+      <div id="preview-wrap">
+        <img id="preview-img" src="" alt="Receipt preview" />
+        <div id="preview-name"></div>
+        <button id="extract-btn" onclick="runExtract()">
+          <span class="spinner" id="extract-spinner"></span>
+          <span id="extract-label">Extract Information</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- History section -->
+    <div class="sidebar-label" style="padding: 16px 20px 0;">Previous Extractions</div>
+    <div id="history-list">
+      <div class="history-empty" id="history-empty">No receipts yet.</div>
+    </div>
+
+  </aside>
+
+  <!-- ── Main area ───────────────────────────────────────────────────────── -->
+  <main>
+
+    <!-- Top half: extracted data -->
+    <div id="data-panel">
+      <div class="panel-header">
+        Extracted Data
+        <span class="ph-badge" id="data-badge" style="display:none">Extracted</span>
+      </div>
+
+      <!-- Empty state -->
+      <div id="data-empty">
+        <div class="big-icon">📋</div>
+        <p>Upload a receipt to see extracted information here.</p>
+      </div>
+
+      <!-- Fields grid (shown after extraction) -->
+      <div id="fields-grid">
+        <div class="field-card total">
+          <div class="field-label">Total Amount</div>
+          <div class="field-value" id="f-total">—</div>
+        </div>
+        <div class="field-card date">
+          <div class="field-label">Date</div>
+          <div class="field-value" id="f-date">—</div>
+        </div>
+        <div class="field-card vendor">
+          <div class="field-label">Vendor / Store</div>
+          <div class="field-value" id="f-vendor">—</div>
+        </div>
+        <div class="field-card">
+          <div class="field-label">Receipt ID</div>
+          <div class="field-value" id="f-rid">—</div>
+        </div>
+      </div>
+
+      <!-- Menu items -->
+      <div id="menu-section">
+        <div class="field-label">Detected Items</div>
+        <div class="menu-items-list" id="menu-items-list"></div>
+      </div>
+
+      <!-- Method info -->
+      <div id="method-info">
+        Extracted using <span id="method-text">–</span>
+      </div>
+
+      <!-- Raw OCR -->
+      <div id="raw-ocr-wrap">
+        <button id="raw-ocr-toggle" onclick="toggleRawOCR()">▼ Show Raw OCR Text</button>
+        <pre id="raw-ocr-text"></pre>
+      </div>
+    </div>
+
+    <!-- Bottom half: chatbot -->
+    <div id="chat-panel">
+      <div id="chat-header">
+        <div class="chat-dot"></div>
+        <h2>Ask about this receipt</h2>
+        <span class="chat-hint">Powered by extraction data</span>
+      </div>
+
+      <div id="messages">
+        <div class="msg bot">
+          <div class="msg-bubble">
+            👋 Hello! Upload a receipt and I'll help you find information from it.
+            You can ask me things like: <strong>"What is the total amount?"</strong>
+            or <strong>"Who is the vendor?"</strong>
+          </div>
+        </div>
+      </div>
+
+      <div id="suggestions">
+        <button class="sug-pill" onclick="askSuggestion(this)">What is the total?</button>
+        <button class="sug-pill" onclick="askSuggestion(this)">What is the date?</button>
+        <button class="sug-pill" onclick="askSuggestion(this)">Who is the vendor?</button>
+        <button class="sug-pill" onclick="askSuggestion(this)">Show me a summary</button>
+        <button class="sug-pill" onclick="askSuggestion(this)">What items were purchased?</button>
+      </div>
+
+      <form id="chat-form" onsubmit="sendMessage(event)">
+        <input
+          type="text"
+          id="chat-input"
+          placeholder="Ask a question about this receipt…"
+          autocomplete="off"
+        />
+        <button type="submit" id="send-btn">Send</button>
+      </form>
+    </div>
+
+  </main>
+</div>
+
+<!-- Toast -->
+<div id="toast"></div>
+
+<script>
+// ── State ────────────────────────────────────────────────────────────────────
+const API   = '';                // empty = same origin
+let currentReceiptId = null;     // database ID of selected receipt
+let selectedFile     = null;     // File object pending upload
+
+// ── Initialise ───────────────────────────────────────────────────────────────
+window.addEventListener('DOMContentLoaded', async () => {
+  await loadHistory();
+  await checkHealth();
+  setupDrop();
+  document.getElementById('file-input').addEventListener('change', onFileSelected);
+});
+
+// ── Health check ─────────────────────────────────────────────────────────────
+async function checkHealth() {
+  try {
+    const res  = await fetch(`${API}/health`);
+    const data = await res.json();
+    const badge = document.getElementById('model-badge');
+    if (data.model_loaded) {
+      badge.textContent = 'LayoutLM + PaddleOCR';
+      badge.style.background = 'rgba(45,91,227,0.6)';
+    } else {
+      badge.textContent = 'PaddleOCR + Regex';
+    }
+  } catch { /* server not reachable yet */ }
+}
+
+// ── Drag & Drop ──────────────────────────────────────────────────────────────
+function setupDrop() {
+  const zone = document.getElementById('upload-zone');
+
+  zone.addEventListener('dragover',  e => { e.preventDefault(); zone.classList.add('dragging'); });
+  zone.addEventListener('dragleave', () => zone.classList.remove('dragging'));
+  zone.addEventListener('drop', e => {
+    e.preventDefault();
+    zone.classList.remove('dragging');
+    const file = e.dataTransfer.files[0];
+    if (file && file.type.startsWith('image/')) showPreview(file);
+    else showToast('Please drop an image file.', 'error');
+  });
+}
+
+// ── File selection ───────────────────────────────────────────────────────────
+function onFileSelected(e) {
+  const file = e.target.files[0];
+  if (file) showPreview(file);
+}
+
+function showPreview(file) {
+  selectedFile = file;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    document.getElementById('preview-img').src  = ev.target.result;
+    document.getElementById('preview-name').textContent = file.name;
+    document.getElementById('upload-zone').style.display  = 'none';
+    document.getElementById('preview-wrap').style.display = 'flex';
+  };
+  reader.readAsDataURL(file);
+}
+
+// ── Extract ──────────────────────────────────────────────────────────────────
+async function runExtract() {
+  if (!selectedFile) return;
+
+  const btn     = document.getElementById('extract-btn');
+  const spinner = document.getElementById('extract-spinner');
+  const label   = document.getElementById('extract-label');
+
+  btn.disabled          = true;
+  spinner.style.display = 'block';
+  label.textContent     = 'Extracting…';
+
+  try {
+    const fd = new FormData();
+    fd.append('file', selectedFile);
+
+    const res  = await fetch(`${API}/extract`, { method: 'POST', body: fd });
+    const data = await res.json();
+
+    if (!res.ok) {
+      showToast(data.detail || 'Extraction failed.', 'error');
+      return;
+    }
+
+    currentReceiptId = data.receipt_id;
+    showExtractedData(data.extracted_data);
+    await loadHistory();
+    showToast('Receipt extracted successfully!', 'success');
+
+    // Add bot message
+    addBotMsg(
+      `✅ I've extracted data from <strong>${escHtml(data.filename)}</strong>. ` +
+      `You can now ask me questions about it.`
+    );
+
+  } catch(err) {
+    showToast('Server error. Is the server running?', 'error');
+  } finally {
+    btn.disabled          = false;
+    spinner.style.display = 'none';
+    label.textContent     = 'Extract Information';
+  }
+}
+
+// ── Show extracted fields ─────────────────────────────────────────────────────
+function showExtractedData(data) {
+  document.getElementById('data-empty').style.display  = 'none';
+  document.getElementById('fields-grid').style.display  = 'grid';
+  document.getElementById('data-badge').style.display   = 'inline';
+
+  setField('f-total',  data.total_amount, '—');
+  setField('f-date',   data.date,         '—');
+  setField('f-vendor', data.vendor_name,  '—');
+  setField('f-rid',    data.receipt_id,   '—');
+
+  // Menu items
+  const items = data.menu_items || [];
+  if (items.length > 0) {
+    const list = document.getElementById('menu-items-list');
+    list.innerHTML = items.slice(0, 20).map(
+      it => `<span class="menu-tag">${escHtml(it)}</span>`
+    ).join('');
+    document.getElementById('menu-section').style.display = 'block';
+  } else {
+    document.getElementById('menu-section').style.display = 'none';
+  }
+
+  // Method
+  if (data.extraction_method) {
+    document.getElementById('method-text').textContent = data.extraction_method;
+    document.getElementById('method-info').style.display = 'block';
+  }
+
+  // Raw OCR
+  if (data.raw_text) {
+    document.getElementById('raw-ocr-text').textContent = data.raw_text;
+    document.getElementById('raw-ocr-wrap').style.display = 'block';
+  }
+}
+
+function setField(id, value, fallback) {
+  const el = document.getElementById(id);
+  if (value) {
+    el.textContent = value;
+    el.classList.remove('missing');
+  } else {
+    el.textContent = fallback;
+    el.classList.add('missing');
+  }
+}
+
+function toggleRawOCR() {
+  const pre = document.getElementById('raw-ocr-text');
+  const btn = document.getElementById('raw-ocr-toggle');
+  if (pre.style.display === 'none' || !pre.style.display) {
+    pre.style.display = 'block';
+    btn.textContent = '▲ Hide Raw OCR Text';
+  } else {
+    pre.style.display = 'none';
+    btn.textContent = '▼ Show Raw OCR Text';
+  }
+}
+
+// ── History ──────────────────────────────────────────────────────────────────
+async function loadHistory() {
+  try {
+    const res    = await fetch(`${API}/receipts`);
+    const items  = await res.json();
+    const list   = document.getElementById('history-list');
+    const empty  = document.getElementById('history-empty');
+
+    // Remove old items (but keep the empty placeholder)
+    [...list.querySelectorAll('.history-item')].forEach(el => el.remove());
+
+    if (!items.length) {
+      empty.style.display = 'block';
+      return;
+    }
+    empty.style.display = 'none';
+
+    items.forEach(item => {
+      const div = document.createElement('div');
+      div.className = 'history-item' + (item.id === currentReceiptId ? ' active' : '');
+      div.dataset.id = item.id;
+
+      const name = item.filename || `Receipt #${item.id}`;
+      const date = item.extracted_data?.date || formatTime(item.created_at);
+      const total = item.extracted_data?.total_amount || '—';
+
+      div.innerHTML = `
+        <div class="hi-name" title="${escHtml(name)}">${escHtml(name)}</div>
+        <div class="hi-meta">${escHtml(date)} &nbsp;·&nbsp; ${escHtml(total)}</div>
+      `;
+      div.addEventListener('click', () => selectHistoryItem(item));
+      list.appendChild(div);
+    });
+  } catch { /* ignore */ }
+}
+
+function selectHistoryItem(item) {
+  currentReceiptId = item.id;
+  showExtractedData(item.extracted_data);
+
+  // Reset preview zone
+  document.getElementById('preview-wrap').style.display = 'none';
+  document.getElementById('upload-zone').style.display  = 'block';
+  selectedFile = null;
+
+  // Update active class
+  document.querySelectorAll('.history-item').forEach(el => {
+    el.classList.toggle('active', parseInt(el.dataset.id) === item.id);
+  });
+
+  addBotMsg(
+    `📂 Loaded receipt: <strong>${escHtml(item.filename)}</strong>. Ask me anything about it.`
+  );
+}
+
+// ── Chat ─────────────────────────────────────────────────────────────────────
+async function sendMessage(e) {
+  e.preventDefault();
+  const input = document.getElementById('chat-input');
+  const q = input.value.trim();
+  if (!q) return;
+
+  addUserMsg(q);
+  input.value = '';
+
+  if (!currentReceiptId) {
+    addBotMsg('Please upload and extract a receipt first, then I can answer questions.');
+    return;
+  }
+
+  // Show typing indicator
+  const typing = addTyping();
+
+  try {
+    const res  = await fetch(`${API}/query`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ receipt_id: currentReceiptId, question: q }),
+    });
+    const data = await res.json();
+    typing.remove();
+
+    if (!res.ok) {
+      addBotMsg('Sorry, I couldn\'t answer that. ' + (data.detail || ''));
+    } else {
+      // Convert **bold** markdown to <strong>
+      const html = escHtml(data.answer)
+        .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+        .replace(/\n/g, '<br>');
+      addBotMsgHTML(html);
+    }
+  } catch {
+    typing.remove();
+    addBotMsg('Could not reach the server. Please check it is running.');
+  }
+}
+
+function askSuggestion(btn) {
+  document.getElementById('chat-input').value = btn.textContent;
+  document.getElementById('chat-form').dispatchEvent(new Event('submit'));
+}
+
+function addUserMsg(text) {
+  addMsg('user', escHtml(text));
+}
+function addBotMsg(text) {
+  addMsg('bot', text);
+}
+function addBotMsgHTML(html) {
+  addMsg('bot', html, true);
+}
+function addMsg(role, content, isHtml = false) {
+  const wrap = document.getElementById('messages');
+  const div  = document.createElement('div');
+  div.className = `msg ${role}`;
+  const bubble = document.createElement('div');
+  bubble.className = 'msg-bubble';
+  if (isHtml) bubble.innerHTML = content;
+  else        bubble.textContent = content;
+  div.appendChild(bubble);
+  wrap.appendChild(div);
+  wrap.scrollTop = wrap.scrollHeight;
+  return div;
+}
+function addTyping() {
+  const wrap = document.getElementById('messages');
+  const div  = document.createElement('div');
+  div.className = 'msg bot';
+  div.innerHTML = `<div class="msg-bubble typing-bubble">
+    <span></span><span></span><span></span>
+  </div>`;
+  wrap.appendChild(div);
+  wrap.scrollTop = wrap.scrollHeight;
+  return div;
+}
+
+// ── Toast ─────────────────────────────────────────────────────────────────────
+let _toastTimer;
+function showToast(msg, type = '') {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.className   = 'show' + (type ? ` ${type}` : '');
+  clearTimeout(_toastTimer);
+  _toastTimer = setTimeout(() => el.className = '', 3000);
+}
+
+// ── Utils ─────────────────────────────────────────────────────────────────────
+function escHtml(str) {
+  if (!str) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+function formatTime(iso) {
+  if (!iso) return '';
+  return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+</script>
+</body>
+</html>
